@@ -211,7 +211,7 @@ Seeed Studio XIAO ESP32C3 ─ メインコントローラ
 
 <img src="docs/images/lcd/welcome.png" width="300" alt="Welcome 表示">
 
-電源を入れてから 5 秒間は `Hello 6m World` / `50MHz PSN SSB TRX V2` を出します。この間は Si5351 を設定しないので電波は出ません。
+電源を入れてから 5 秒間は `Hello 6m World` / `50MHz PSN SSB TRX V2` を出し、S メーターの針を S9 に振ります（飾り。受信が始まると実際の値に戻ります）。この間は Si5351 を設定しないので電波は出ません。
 
 ## 基板パターン
 
@@ -419,6 +419,7 @@ docs/
 
 | 日付 | 変更内容 |
 |---|---|
+| 2026-11-29 | **Welcome 表示中は S メーターの針を S9 に**（スケッチだけ）: 電源投入直後の 5 秒間、針を S9 に描く（飾り）。README の画面（`docs/images/lcd/welcome.png`）も作り直し。実機に書き込み済み |
 | 2026-11-29 | **Welcome 表示を `Hello 6m World` に（コールサインを削除）**（スケッチだけ）: 電源投入直後の t0 を `Welcome JA6FUF` → `Hello 6m World`（`WELCOME_LINE1`、14 文字）。README の画面（`docs/images/lcd/welcome.png`）も作り直し。実機に書き込み済み |
 | 2026-11-29 | **README の「LCD の表示」を書き直し**: 受信・送信・AM・バンド外・電源電圧・押し続けているとき・設定モード（メニュー・AGC・RIT・STEP・BAND PLAN）・上限の切り替え・Welcome の画面 17 枚を、スケッチが送るのと同じ命令を Nextion Editor のシミュレータに入れて作り直した（`docs/tools/make_lcd_screens.py`、`docs/images/lcd/`）。`lcd_am.png`・`lcd_am_out_of_band.png` も今の表示（ステップの下線・電源電圧あり）に差し替え |
 | 2026-11-29 | **ボタンのチャタリング対策を修正**（スケッチだけ）: `> MENU` の表示中に離しても設定モードに入らないことがあった。離すときの接点のバタつきを新しい押下として受け付けず、押し始めの時刻が古いまま残ったため、設定モードに入った直後に「0.8 秒以上の長押し = 取り消し」と判定されて通常に戻っていた。ピンの値が 20ms（`BTN_DEBOUNCE_MS`）続けて同じになってから押した／離したとみなすように変更（手元の模擬で、バタつきあり・なし、各押し時間、設定モード中の押す・長押しが正しく動くことを確認）。実機に書き込み済み、操作の確認は使用者が行う |

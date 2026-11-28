@@ -22,7 +22,7 @@
  *   t0 : 周波数表示  (大テキスト)
  *   t1 : LOCK・AM（設定モード中はメニュー・設定値）。ステップは t0 の周波数の桁の下に白い下線（drawStepMark）
  *   t2 : 固定情報    (NEXTION_FIXED_LINE1 / LINE2 で内容を指定)
- *   電源投入直後は WELCOME_MS（5 秒）の間、t0・t1 に Welcome 表示（WELCOME_LINE1 / LINE2）
+ *   電源投入直後は WELCOME_MS（5 秒）の間、t0・t1 に Welcome 表示（WELCOME_LINE1 / LINE2）、S メーターの針は S9
  *   電源電圧 : 周波数（t0）の右に右詰めで "12.9V"（t7、フォント 3 = 36 ドット、緑。VSUP_LOW_V〜VSUP_HIGH_V の外は赤）。
  *              t7 のない画面データでは VSUP_USE_T7 を外すと xstr で描く（USE_VSUP_DISPLAY を外すと出さない）
  *   Sメーター : アナログメーター。背景（ピクチャ 0、nextion/background.png）の目盛りの上に、
@@ -1160,6 +1160,7 @@ void setup() {
 #ifdef USE_NEXTION_DISPLAY
   nxSetText("t0", WELCOME_LINE1);
   nxSetText("t1", WELCOME_LINE2);
+  drawNeedle(meterPos(0.0f), -1);       // Welcome 中は S メーターの針を S9 に（飾り。受信が始まると実際の値に戻る）
 #endif
   delay(WELCOME_MS);
   lastCount = encCount;        // Welcome 中に回したダイヤルは無視する

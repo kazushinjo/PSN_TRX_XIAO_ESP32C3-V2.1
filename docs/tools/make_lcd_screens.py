@@ -52,7 +52,7 @@ def screen(t0='50.150.000 MHz', t0c=WHITE, t1='SSB', t3='S7', t4='AGC FAST', t4c
 
 SCENES = {
  'welcome':     ['page 0', 't0.txt="Hello 6m World"', 't1.txt="50MHz PSN SSB TRX V2"', 't2.txt="6m PSN TRX"',
-                 't3.txt=""', 't4.txt=""', 't5.txt=""', 't6.txt=""', 't7.txt=""'],
+                 't3.txt=""', 't4.txt=""', 't5.txt=""', 't6.txt=""', 't7.txt=""'] + needle(0),
  'rx':          screen(),
  'rx_rit_lock': screen(t1='SSB  LOCK', t5='RIT +0.25k', t3='S9+20', t6='AGC -21dB', meter=(20, None)),
  'tx':          screen(t3='ALC 6dB', t4='TX', t4c=RED, t6='TX 0:42', t7='13.2V', meter=(6, None)),
