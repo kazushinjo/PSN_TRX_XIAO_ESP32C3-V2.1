@@ -3,7 +3,7 @@
 //           LO (Si5351), RF/AF phasing, 1W PA, output LPF, power and control redesigned by JA6FUF
 /*
  * PSN TRX VFO - Seeed Studio XIAO ESP32C3 (RISC-V 32-bit 160MHz) + Si5351
- * 50.000 ~ 52.900 MHz (6m Band。52.90〜54.00MHz は実験・研究用なので出さない)
+ * 50.000 ~ 52.900 MHz (6m Band)。ダイヤルを押し続け、2 行目に > MAX が出ている間（6 〜 8 秒）に離すと 54.000 MHz まで（もう一度で 52.900 MHz に戻る）
  *
  * ---- V2: 受信は 12MHz の SSB シングルスーパー ----
  *   受信中: CLK0 = 第 1 局発（表示周波数 + RIT − BFO、38〜41MHz、PLLA）→ Q4 → L3 → R8・R9 → U1
@@ -42,7 +42,7 @@
  *     ピークホールド : 受信中、直前のピークの位置に赤い短い線（針の先の部分）を PEAK_HOLD_MS 残す
  *     ダイヤルロック : 設定モードの LOCK で ON/OFF。ON のときは t1 に "LOCK" が付き、ダイヤルで周波数が変わらない
  *     変調           : t1 に "SSB" / "AM" をいつも出す（設定モードの SSB/AM、またはシリアルの sb usb|lsb|am。sb lsb のときは "LSB"）
- *   設定モード（ダイヤルを押す）: RIT → STEP → SSB/AM → AM DEPTH → AGC → LOCK → EXIT
+ *   設定モード（ダイヤルを 2〜4 秒押して離す）: RIT → STEP → SSB/AM → AM DEPTH → AGC → LOCK → EXIT
  *     SSB/AM   : SSB（USB）/ AM（50MHz なので LSB はパネルでは選ばない。シリアルの sb lsb は残す）。
  *                設定モード（MENU）と紛らわしいので、項目名は MODE ではなく SSB/AM
  *     AM DEPTH : AM の変調度 10〜100 %（5 % 刻み）。変更中から送信に反映するので、送信しながら合わせられる
@@ -55,7 +55,12 @@
  *   LCD との通信は起動時に 9600bps → 115200bps に切り替える（baud= で一時的に変更、LCD には保存しない）
  *
  * ---- 操作 ----
- *   通常       : ダイヤル = 周波数（ステップより下の桁は 0 にそろえる）、押す = 設定モードへ、長押し = RIT を 0 に戻す
+ *   通常       : ダイヤル = 周波数（ステップより下の桁は 0 にそろえる）
+ *                ボタンは押している間は t1 に「離すと何をするか」を出すだけで、離したときに 1 つだけ実行する
+ *                  2 秒未満 = ステップを 1 つ下の桁へ（10Hz の次は 100kHz）
+ *                  2〜4 秒 "> MENU" = 設定モードへ / 4〜6 秒 "> RIT CLEAR" = RIT を 0 に
+ *                  6〜8 秒 "> MAX 54.000 MHz" など = 周波数の上限を 52.9MHz ⇔ 54MHz（記憶する。切り替え後 t1 に MAX … MHz を 3 秒出す）
+ *                  8 秒からは MENU → RIT CLEAR → MAX を 2 秒ごとに繰り返す
  *   設定モード : ダイヤル = 機能を選ぶ（RIT / STEP / AGC / LOCK / 戻る）、押す = その機能の値の変更へ
  *   値の変更   : ダイヤル = 値を変える、押す = 確定して通常に戻る
  *                RIT の値は t5 にだけ表示（t1 は "MENU > RIT"）
@@ -181,14 +186,20 @@ Preferences prefs;
 #define ADS1015_ADDR   0x48
 #define AGC_PWM_FREQ   19500
 #define AGC_PWM_BITS   12
-#define LONG_PRESS_MS  800
+#define LONG_PRESS_MS  800     // 設定モード・値の変更中の長押し（取り消し）
+#define SETUP_PRESS_MS 2000    // 通常時: これ未満で離すとステップ切り替え
+#define HOLD_STEP_MS   2000    // 通常時: それより押し続けると、この時間ごとに MENU → RIT CLEAR → MAX → MENU … と表示が変わる
+#define NOTICE_MS      3000    // 上限を切り替えたとき t1 に知らせる時間
 #define UI_TIMEOUT_MS  15000
 #define RIT_MAX        9990    // ±9.99kHz
 #define RIT_STEP       10
 
 // ---- 周波数設定 ----
 #define FREQ_MIN     50000000L
-#define FREQ_MAX     52900000L   // 52.90〜54.00MHz は実験・研究用の区分なので出さない
+#define FREQ_MAX_STD 52900000L   // 通常の上限（52.90〜54.00MHz は実験・研究用の区分なので出さない）
+#define FREQ_MAX_EXT 54000000L   // 広げたときの上限（6m バンドの上端）
+long freqMax = FREQ_MAX_STD;     // 今の上限。通常の状態でダイヤルを押し続け、t1 に > MAX … MHz が出ているときに離すと切り替わる（記憶する）
+#define FREQ_MAX freqMax
 #define FREQ_DEFAULT 50500000L
 
 // ---- バンド外の警告（JARL のバンドプラン、令和 7 年 7 月 17 日施行）----
@@ -198,7 +209,7 @@ Preferences prefs;
 // SSB は SSB_MIN_HZ〜BAND_MAX_HZ、AM は AM_MIN_HZ〜BAND_MAX_HZ を出ると周波数を赤くする
 #define SSB_MIN_HZ   50070000L
 #define AM_MIN_HZ    51000000L
-#define BAND_MAX_HZ  52900000L
+#define BAND_MAX_HZ  freqMax     // 赤表示の上端も今の上限に合わせる（52.90〜54.00MHz も全電波型式）
 #define SSB_BW_HZ    3000L
 // ---- 送信の禁止（アマチュアバンドの外）----
 // 送信する電波が 6m のアマチュアバンド（50.000〜54.000MHz）から出るときだけ送信しない（局発を止める）。
@@ -256,6 +267,10 @@ bool          lastBtnState = HIGH;
 unsigned long lastBtnTime  = 0;
 unsigned long btnDownTime  = 0;
 bool          longHandled  = false;
+bool          holdFromNormal = false; // 通常の状態から押し始めた（離したときに押していた時間で動作を決める）
+enum { HOLD_NONE, HOLD_MENU, HOLD_RIT, HOLD_BAND };
+int           holdStage    = HOLD_NONE; // 通常の状態で押している間: 今離すと何をするか（t1 に出す）
+unsigned long noticeUntil  = 0;       // この時刻まで t1 に上限の切り替えを出す
 
 void updateDisplay();
 void updateSupply();
@@ -333,7 +348,7 @@ void IRAM_ATTR encoderISR() {
 }
 
 // ---- Si5351 ----
-#define QUAD_DIV 16            // 送信: 50〜52.9MHz × 16 = 800〜846MHz（PLLA、CLK0・CLK1 の 90° 出力）
+#define QUAD_DIV 16            // 送信: 50〜54MHz × 16 = 800〜864MHz（PLLA、CLK0・CLK1 の 90° 出力）
 #define LO_DIV   20            // 受信の局発: 38〜41MHz × 20 = 760〜818MHz（PLLA）
 #define BFO_DIV  64            // BFO: 12MHz × 64 = 768MHz（PLLB）
 
@@ -473,6 +488,12 @@ void uiLine(char* buf, size_t len) {
     char v[24];
     menuText(menuIndex, editValue, v, sizeof(v));
     snprintf(buf, len, "> %s [OK]", v);   // 28 ドットで t1 の幅（22 文字）に収める
+  } else if (uiMode == UI_NORMAL && holdStage != HOLD_NONE) {   // 押している間: 離すと何をするか
+    if (holdStage == HOLD_MENU)     snprintf(buf, len, "> MENU");
+    else if (holdStage == HOLD_RIT) snprintf(buf, len, "> RIT CLEAR");
+    else snprintf(buf, len, "> MAX %s MHz", freqMax == FREQ_MAX_EXT ? "52.900" : "54.000");   // 切り替えた後の上限
+  } else if (noticeUntil && (long)(millis() - noticeUntil) < 0) {
+    snprintf(buf, len, "MAX %s MHz", freqMax == FREQ_MAX_EXT ? "54.000" : "52.900");   // 上限を切り替えた直後
   } else {
 #ifdef USE_NEXTION_DISPLAY
     snprintf(buf, len, "%s%s", dspAm() ? "AM" : (dspLsb() ? "LSB" : "SSB"), dialLock ? "  LOCK" : "");   // 変調はいつも出す。ステップは下線で示す
@@ -843,6 +864,7 @@ void saveFreq() {
   prefs.putInt("step", stepIndex);
   prefs.putInt("agc", agcMode);
   prefs.putBool("lock", dialLock);
+  prefs.putBool("ext54", freqMax == FREQ_MAX_EXT);
   prefs.end();
 }
 
@@ -865,6 +887,7 @@ void loadFreq() {
   stepIndex   = prefs.getInt("step", 2);
   agcMode     = prefs.getInt("agc", AGC_FAST);
   dialLock    = prefs.getBool("lock", false);
+  freqMax     = prefs.getBool("ext54", false) ? FREQ_MAX_EXT : FREQ_MAX_STD;
   bfoHz[0]    = prefs.getLong("bfo_u", BFO_USB_DEFAULT);
   bfoHz[1]    = prefs.getLong("bfo_l", BFO_LSB_DEFAULT);
   vsupDiv     = prefs.getFloat("vdiv", VSUP_DIV_DEFAULT);
@@ -1165,24 +1188,71 @@ void loop() {
     updateDisplay();
   }
 
-  // ボタン: 押す = 設定モードへ／機能を選ぶ／確定、長押し = 取り消し（通常時は RIT を 0 に）
+  // ボタン: 通常時は 押している間は「離すと何をするか」を t1 に出すだけで、離したときに 1 つだけ実行する
+  //           SETUP_PRESS_MS 未満 = ステップ切り替え、それ以上は HOLD_STEP_MS ごとに
+  //           設定モードへ → RIT を 0 に → 周波数の上限を 52.9MHz ⇔ 54MHz → 設定モードへ … を繰り返す（離したときの表示の機能を実行）
+  //         設定モード・値の変更中は 押す = 機能を選ぶ／確定、長押し = 取り消し（押している間に実行）
   bool btn = digitalRead(ENC_SW);
   if (btn == LOW && lastBtnState == HIGH && now - lastBtnTime > 50) {
     btnDownTime = now;
     longHandled = false;
+    holdFromNormal = (uiMode == UI_NORMAL);
+    holdStage = HOLD_NONE;
   }
-  if (btn == LOW && !longHandled && now - btnDownTime >= LONG_PRESS_MS) {
-    longHandled = true;
-    if (uiMode == UI_NORMAL) ritHz = 0;
+  if (btn == LOW && holdFromNormal) {
+    unsigned long held = now - btnDownTime;
+    int st = HOLD_NONE;
+    if (held >= SETUP_PRESS_MS) {           // HOLD_STEP_MS ごとに MENU → RIT CLEAR → MAX → MENU … を繰り返す
+      st = HOLD_MENU + (int)(((held - SETUP_PRESS_MS) / HOLD_STEP_MS) % 3);
+    }
+    if (st != holdStage) {
+      holdStage = st;
+      noticeUntil = 0;
+      updateDisplay();                      // t1 に「離すと何をするか」を出す
+    }
+  }
+  if (noticeUntil && (long)(now - noticeUntil) >= 0) {   // 知らせ終わったら t1 を元に戻す
+    noticeUntil = 0;
+    updateDisplay();
+  }
+  if (btn == LOW && !holdFromNormal && !longHandled && uiMode != UI_NORMAL && now - btnDownTime >= LONG_PRESS_MS) {
+    longHandled = true;                     // 設定モード・値の変更中の長押し = 取り消し
     leaveUi(false);
   }
   if (btn == HIGH && lastBtnState == LOW) {
-    if (!longHandled && now - btnDownTime > 50) {
-      if (uiMode == UI_NORMAL) {
-        uiMode = UI_MENU;
-        menuIndex = MENU_RIT;
-        updateDisplay();
-      } else if (uiMode == UI_MENU) {
+    if (holdFromNormal) {
+      int st = holdStage;
+      holdFromNormal = false;
+      holdStage = HOLD_NONE;
+      if (now - btnDownTime > 50) {
+        switch (st) {
+          case HOLD_NONE:                     // 短く押す = ステップを 1 つ下の桁へ（1kHz → 100Hz → 10Hz → 100kHz → 10kHz → 1kHz …）
+            stepIndex = (stepIndex - 1 + stepCount) % stepCount;
+            saveFreq();                       // ステップも記憶する
+            break;
+          case HOLD_MENU:                     // 設定モードへ
+            uiMode = UI_MENU;
+            menuIndex = MENU_RIT;
+            lastUiMs = now;
+            break;
+          case HOLD_RIT:                      // RIT を 0 に
+            ritHz = 0;
+            applyFreq();
+            Serial.println("rit: 0");
+            break;
+          case HOLD_BAND:                     // 周波数の上限を 52.9MHz ⇔ 54MHz
+            freqMax = (freqMax == FREQ_MAX_EXT) ? FREQ_MAX_STD : FREQ_MAX_EXT;
+            if (currentFreq > freqMax) currentFreq = freqMax;
+            noticeUntil = now + NOTICE_MS;
+            Serial.printf("band: 上限 %ld Hz\n", freqMax);
+            applyFreq();
+            saveFreq();
+            break;
+        }
+      }
+      updateDisplay();
+    } else if (!longHandled && uiMode != UI_NORMAL && now - btnDownTime > 50) {
+      if (uiMode == UI_MENU) {
         if (menuIndex == MENU_EXIT) {
           leaveUi(false);
         } else {
