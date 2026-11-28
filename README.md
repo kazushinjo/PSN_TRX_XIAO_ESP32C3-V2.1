@@ -91,7 +91,7 @@ Si5351 の CLK0（0°）/ CLK1（90°）二相出力を直接バランスドモ�
 | S メーター・AGC | V2: IF 増幅（Q6・Q7）の出力を Q8 で増幅して AD8307（対数検波、25mV/dB）で測り、ADS1015（秋月 AE-ADS1015、I2C 0x48）で XIAO が読む。AGC は Q21 で RF 増幅 Q3・IF 増幅 Q7 のゲートを下げる（FAST / SLOW / OFF）。調整値はスケッチの RSSI_S9_MV・AGC_TARGET_MV |
 | RIT | ±9.99 kHz・10 Hz 刻み。設定モードで RIT を選んでいる間は、値を LCD の t5 にだけ出す（0 でも RIT +0.00k）。送信中は自動で外す（送信検出を使うため基板 Ver 1.3 から。Ver 2.0 から送信検出は D0） |
 | 送信 I/Q 生成 | マイク → U5A（約 21 倍）→ A2 の ADC（32kHz）→ 複素 FIR（16kHz、127 タップ、300〜2700Hz）→ I2S の PDM で D10（I）・D8（Q）→ 2 段 RC → 変調器（基板 Ver 2.0 から）。調整はシリアルのコマンド（mic・out・iqd・iqa・sb・amd・tone・alc）。デジタル ALC（FIR の前、効き始め -20 dBFS）で過変調と変調器ドライブ（Q15・Q16）のひずみを防ぎ、送信中はメーターを ALC メーターに |
-| 操作 | エンコーダは押して離したときに、押していた時間で 1 つだけ実行（押している間は t1 に `> MENU` などの予告を出す）: 2 秒未満 = ステップを 1 つ下の桁へ（10Hz の次は 100kHz）、2〜4 秒 = 設定モード、4〜6 秒 = RIT を 0 に、6〜8 秒 = 周波数の上限を 52.9 ⇔ 54MHz、8 秒からは 2 秒ごとに MENU → RIT CLEAR → MAX を繰り返す（設定モードではダイヤルで RIT / STEP / SSB/AM / AM DEPTH / AGC / LOCK を選び、押して値の変更、もう一度押して確定）。STEP の変更中は右に回すと下の桁、左に回すと上の桁へ下線が動く。電源投入直後の 5 秒は Welcome 表示（この間は電波を出さない） |
+| 操作 | エンコーダは押して離したときに、押していた時間で 1 つだけ実行（押している間は t1 に `> MENU` などの予告を出す）: 2 秒未満 = ステップを 1 つ下の桁へ（10Hz の次は 100kHz）、2〜4 秒 = 設定モード、4〜6 秒 = RIT を 0 に、6〜8 秒 = 周波数の上限を 52.9 ⇔ 54MHz、8 秒からは 2 秒ごとに MENU → RIT CLEAR → MAX を繰り返す（設定モードではダイヤルで RIT / STEP / SSB/AM / AM DEPTH / AGC / LOCK / BAND PLAN を選び、押して値の変更、もう一度押して確定）。STEP の変更中は右に回すと下の桁、左に回すと上の桁へ下線が動く。電源投入直後の 5 秒は Welcome 表示（この間は電波を出さない） |
 
 ## ハードウェア構成
 
@@ -119,27 +119,46 @@ Seeed Studio XIAO ESP32C3 ─ メインコントローラ
 
 ## LCD の表示（Nextion NX4832K035）
 
-下の 2 枚は、画面データ `PSN_TRX_XIAO_ESP32C3/nextion/PSN_TRX_K035.HMI` を Nextion Editor 1.68.2 のシミュレータで開き、スケッチが受信中に LCD へ送るのと同じ命令を入れて表示させたものです（実機の写真ではありません。S7・AGC SLOW・AGC -6dB は見本の値です）。各部の意味は [操作説明書 4.2](manual/README.md#42-表示の見かた) を見てください。
+3.5 インチ・480×320 ドットの Nextion NX4832K035 に、周波数・S メーター・各設定を出します。この節の画面は、画面データ `PSN_TRX_XIAO_ESP32C3/nextion/PSN_TRX_K035.HMI` を Nextion Editor 1.68.2 のシミュレータで開き、**スケッチが LCD に送るのと同じ命令**（`docs/tools/make_lcd_screens.py` が作る）を入れて表示させたものです。実機の写真ではありません。周波数・S7 などの値は見本です。
 
-### テキスト部品 t0〜t7 の配置
+### 画面の各部（受信中）
+
+![受信中の LCD 表示](docs/images/lcd/rx.png)
+
+| 位置 | 部品 | 表示 | 内容 |
+|---|---|---|---|
+| 上の大きな文字 | t0 | `50.150.000 MHz` | 表示周波数（送信周波数）。**白い下線の桁が今のステップ**（この例は 1kHz）。バンドプランの区分から外れると赤 |
+| 周波数の右 | t7 | `13.8V` | 電源電圧（緑。11.5V 未満などの範囲外は赤） |
+| 2 行目 左 | t1 | `SSB` | 変調（`SSB` / `AM`）と `LOCK`。設定モード中はメニュー、ボタンを押し続けている間は「離すと何をするか」 |
+| 2 行目 右 | t5 | （空） | RIT をかけているときだけ `RIT +0.25k` など |
+| メーター | ― | 針・赤い短い線 | S メーター（送信中は ALC メーター）。**赤い短い線** は直前のピーク（ピークホールド） |
+| 右の列 1 段目 | t3 | `S7` | S メーターの値（`S9+20` など）。送信中は `ALC 6dB` |
+| 右の列 2 段目 | t4 | `AGC FAST` | AGC の速さ（`AGC FAST` / `AGC SLOW` / `AGC OFF`）。送信中は赤い `TX` |
+| 右の列 3 段目 | t6 | `AGC -12dB` | AGC で下げている利得。送信中は送信時間 `TX 0:42` |
+| 右の列 4 段目 | t2 | `6m PSN TRX` | 機種名 |
+
+テキスト部品 t0〜t7 の位置は次の図のとおりです（`docs/tools/make_lcd_layout.py`。値は [画面データ作成手順 5 章](PSN_TRX_XIAO_ESP32C3/nextion/画面データ作成手順.md) の表と同じ）。ステップの下線は t0 と t1 のすき間（y 72〜74）に、メーターの針は背景画像の上にスケッチが直接描きます。
 
 ![LCD のテキスト部品 t0〜t7 の配置](docs/images/lcd_t0_t7_layout.png)
 
-背景画像の上に、画面データの t0〜t7 の位置（x・y・w・h）を描いた図です（`docs/tools/make_lcd_layout.py`）。t0 = 周波数、t1 = SSB／AM・LOCK（設定モード中はメニュー）、t2 = 機種名、t3 = S メーター／ALC、t4 = AGC／TX、t5 = RIT、t6 = AGC の量／送信時間、t7 = 電源電圧。ステップの下線は t0 と t1 のすき間（y 72〜74）にスケッチが描きます。値は [画面データ作成手順 5 章](PSN_TRX_XIAO_ESP32C3/nextion/画面データ作成手順.md) の表と同じです。
+### 受信・送信
 
-### AM モード（バンドプランの区分の中）
+| 強い信号・RIT・ダイヤルロック | 送信中 |
+|---|---|
+| <img src="docs/images/lcd/rx_rit_lock.png" width="300" alt="S9+20、RIT +0.25k、LOCK"> | <img src="docs/images/lcd/tx.png" width="300" alt="送信中"> |
+| 針が S9+20 まで振れ、AGC が 21dB 下げている。RIT をかけると右に `RIT +0.25k`、設定モードの LOCK を ON にすると `SSB  LOCK` | `TX`（赤）、メーターは ALC（音声のピークを絞った量）、t6 は送信時間 |
+| **送信時間が 3 分を超えたとき** | **電源電圧が低いとき** |
+| <img src="docs/images/lcd/tx_long.png" width="300" alt="送信時間 3 分超え"> | <img src="docs/images/lcd/low_voltage.png" width="300" alt="電源電圧 11.2V"> |
+| 送信時間 `TX 3:05` が赤になる（`TX_WARN_SEC` = 180 秒） | 電源電圧が範囲外（11.5V 未満など）で赤 |
 
-![AM モードの LCD 表示（51.050.000 MHz）](docs/images/lcd_am.png)
+### AM とバンドプランから外れたとき
 
-設定モードの **SSB/AM** を AM にすると、t1 に **AM** が出ます（SSB のときは **SSB**）。
+| AM（区分の中） | AM でバンド外（周波数が赤） |
+|---|---|
+| <img src="docs/images/lcd_am.png" width="300" alt="AM モード 51.050.000 MHz"> | <img src="docs/images/lcd_am_out_of_band.png" width="300" alt="AM で 50.620.000 MHz"> |
+| 設定モードの SSB/AM を AM にすると `AM`。51.050.000 MHz は AM の区分（51.000 MHz から）の中なので白 | 50.620.000 MHz の AM は、電波（50.6175〜50.6225 MHz）が AM の区分より下なので **赤** |
 
-> この 2 枚は 2026-11-28 より前の表示です。今は t1 に `STEP: 1kHz` は出ず、ステップは周波数の桁の下の白い下線で示します（t1 はこの例なら `AM` だけ）。51.050.000 MHz は AM の区分（51.000〜52.900MHz）の中なので、周波数は白です。
-
-### バンドプランから外れたとき（周波数が赤）
-
-![バンド外の LCD 表示（AM で 50.620.000 MHz）](docs/images/lcd_am_out_of_band.png)
-
-送信する電波が JARL のバンドプラン（令和 7 年 7 月 17 日施行）の区分から外れる周波数では、**周波数の文字が赤** になります。この例は AM で 50.620.000 MHz にしたところです。AM の電波（50.6175〜50.6225MHz）が AM の区分（51.000MHz から）より下にあるので赤になります（50.070〜51.000MHz は占有 3kHz 以下の狭帯域で、AM は含まない）。白になる範囲は次のとおりです。
+送信する電波が JARL のバンドプラン（令和 7 年 7 月 17 日施行）の区分から外れる周波数では、**周波数の文字が赤** になります。白になる範囲は次のとおりです（上限を 54MHz に広げているときは、上端が 53.997 / 53.9975 MHz になります）。
 
 | 電波の型式 | 周波数が白になる範囲（表示周波数） | 判定に使う幅 |
 |---|---|---|
@@ -165,6 +184,34 @@ Seeed Studio XIAO ESP32C3 ─ メインコントローラ
 - AM の局発の漏れ（表示周波数 − 4kHz）は判定に入れていない。50.004MHz 未満の AM では漏れが 50.000MHz より下に出るので、VR5・VR6 で十分に抑えておく
 
 色・文字はスケッチが `t0.pco`・`t4`・`t6`（白 65535 / 赤 63488）で切り替えるので、画面データ（.tft）を書き込み直す必要はありません。
+
+### ダイヤルのボタンを押し続けているとき
+
+通常の状態でダイヤルを押し続けると、2 秒ごとに 2 行目（t1）が次のように変わります。**その表示が出ているときに離すと、その機能を 1 つだけ実行** します（8 秒からは `> MENU` に戻って繰り返す。2 秒未満で離すとステップを 1 つ下の桁へ）。
+
+| 2〜4 秒：設定モードへ | 4〜6 秒：RIT を 0 に | 6〜8 秒：上限の切り替え |
+|---|---|---|
+| <img src="docs/images/lcd/hold_menu.png" width="300" alt="> MENU"> | <img src="docs/images/lcd/hold_rit.png" width="300" alt="> RIT CLEAR"> | <img src="docs/images/lcd/hold_max.png" width="300" alt="> MAX 54.000 MHz"> |
+| `> MENU` | `> RIT CLEAR` | `> MAX 54.000 MHz`（今 54MHz なら `> MAX 52.900 MHz`）。切り替え後 3 秒は `MAX 54.000 MHz` |
+
+### 設定モード
+
+| 機能を選ぶ | 値を変える（AGC） |
+|---|---|
+| <img src="docs/images/lcd/menu.png" width="300" alt="MENU > AGC"> | <img src="docs/images/lcd/edit_agc.png" width="300" alt="> AGC SLOW [OK]"> |
+| `MENU > AGC`。ダイヤルで RIT → STEP → SSB/AM → AM DEPTH → AGC → LOCK → BAND PLAN → EXIT を選び、押す | `> AGC SLOW [OK]`。ダイヤルで値を変え、押すと確定（長押し・15 秒操作なしで取り消し） |
+| **RIT を変える** | **STEP を変える** |
+| <img src="docs/images/lcd/edit_rit.png" width="300" alt="MENU > RIT"> | <img src="docs/images/lcd/edit_step.png" width="300" alt="MENU > STEP"> |
+| t1 は `MENU > RIT` のまま、値は右の t5 に出る（回すとすぐ受信音が変わる） | t1 は `MENU > STEP` のまま、周波数の下線が動く（この例は 100Hz） |
+| **BAND PLAN（見るだけ）** | **上限を切り替えた直後** |
+| <img src="docs/images/lcd/band_plan.png" width="300" alt="> 50.070-51.000 NARROW"> | <img src="docs/images/lcd/max_notice.png" width="300" alt="MAX 54.000 MHz"> |
+| 今の周波数の区分から出し、ダイヤルで CW → NARROW → ALL → EXP を順に見る。設定は変えない | 3 秒間 `MAX 54.000 MHz`（または `MAX 52.900 MHz`） |
+
+### 電源を入れた直後
+
+<img src="docs/images/lcd/welcome.png" width="300" alt="Welcome 表示">
+
+電源を入れてから 5 秒間は `Welcome JA6FUF` / `50MHz PSN SSB TRX V2` を出します。この間は Si5351 を設定しないので電波は出ません。
 
 ## 基板パターン
 
@@ -364,14 +411,17 @@ docs/
   PSN_TRX_部品実装図_段階組立.pdf      - 部品実装図（段階 0〜13 を通電・確認しながら組み立てる、31 ページ）
   PSN_TRX_部品実装図_段階組立_旧基板.pdf - 上と同じ段階組立の図を、11/19 の変更前の基板（V2 リポジトリ da42e3c）で描いたもの
   PSN_TRX_間違いやすい部品形.pdf - 間違いやすい部品の部品形（寸法・ピン名・つながる信号入り、9 ページ。PNG は images/fp_check/）
-  tools/                      - 部品実装図（make_parts_layout.py、V2 は make_parts_layout_v2.py＋build_stages_v2.json）・間違いやすい部品形（make_fp_check.py）・docx（make_docx.py）・シミュレーション報告書の PDF（make_sim_report_pdf.py）を作るスクリプト
-  images/                     - README の図（PA 出力 LPF の特性・PA 出力のスペクトル・送信 I/Q の位相差・LCD の表示例 lcd_am.png / lcd_am_out_of_band.png / lcd_no_tx.png）
+  tools/                      - 部品実装図（make_parts_layout.py、V2 は make_parts_layout_v2.py＋build_stages_v2.json）・間違いやすい部品形（make_fp_check.py）・docx（make_docx.py）・シミュレーション報告書の PDF（make_sim_report_pdf.py）・LCD の部品配置図（make_lcd_layout.py）と画面（make_lcd_screens.py）を作るスクリプト
+  images/                     - README の図（lcd/ は LCD の画面、PA 出力 LPF の特性・PA 出力のスペクトル・送信 I/Q の位相差・LCD の表示例 lcd_am.png / lcd_am_out_of_band.png / lcd_no_tx.png）
 ```
 
 ## 変更履歴
 
 | 日付 | 変更内容 |
 |---|---|
+| 2026-11-29 | **README の「LCD の表示」を書き直し**: 受信・送信・AM・バンド外・電源電圧・押し続けているとき・設定モード（メニュー・AGC・RIT・STEP・BAND PLAN）・上限の切り替え・Welcome の画面 17 枚を、スケッチが送るのと同じ命令を Nextion Editor のシミュレータに入れて作り直した（`docs/tools/make_lcd_screens.py`、`docs/images/lcd/`）。`lcd_am.png`・`lcd_am_out_of_band.png` も今の表示（ステップの下線・電源電圧あり）に差し替え |
+| 2026-11-29 | **ボタンのチャタリング対策を修正**（スケッチだけ）: `> MENU` の表示中に離しても設定モードに入らないことがあった。離すときの接点のバタつきを新しい押下として受け付けず、押し始めの時刻が古いまま残ったため、設定モードに入った直後に「0.8 秒以上の長押し = 取り消し」と判定されて通常に戻っていた。ピンの値が 20ms（`BTN_DEBOUNCE_MS`）続けて同じになってから押した／離したとみなすように変更（手元の模擬で、バタつきあり・なし、各押し時間、設定モード中の押す・長押しが正しく動くことを確認）。実機に書き込み済み、操作の確認は使用者が行う |
+| 2026-11-29 | **設定モードに BAND PLAN を追加**（スケッチだけ、回路・画面データの変更なし）: バンドプランの区分を見るだけの項目。押すと今の周波数の区分（`> 50.070-51.000 NARROW` など、22 文字）を出し、ダイヤルで CW → NARROW → ALL → EXP を順に見る。押すか長押しで通常に戻る（設定は変えない）。区分は `bandSegs[]`。実機に書き込み済み、表示の確認は使用者が行う |
 | 2026-11-29 | **押し続けたときの表示を繰り返しに**: 8 秒を過ぎたら `> MENU` に戻り、2 秒ごとに `> MENU` → `> RIT CLEAR` → `> MAX … MHz` を繰り返す（`HOLD_STEP_MS` 2000）。離したときに出ている表示の機能を実行する。実機に書き込み済み、操作の確認は使用者が行う |
 | 2026-11-29 | **ダイヤルを押し続けたときの表示を 2 秒ごとに**: 押している間 2 秒で `> MENU`、4 秒で `> RIT CLEAR`、6 秒で `> MAX … MHz` を出し、その表示中に離すとその機能を実行（`SETUP_PRESS_MS` 2000・`RIT_CLEAR_MS` 4000・`BAND_TOGGLE_MS` 6000。2 秒未満で離すとステップ切り替え）。実機に書き込み済み、操作の確認は使用者が行う |
 | 2026-11-29 | **ダイヤルのボタンを「離したときに 1 つだけ実行」に変更**（スケッチだけ、回路・画面データの変更なし）: これまでは押している途中の 1 秒・2 秒・5 秒でそのつど実行していたので、5 秒押して上限を切り替えると途中の 2 秒で RIT も 0 になっていた。通常の状態では、押している間は t1 に「離すと何をするか」（`> MENU`・`> RIT CLEAR`・`> MAX 54.000 MHz` など）を出すだけにし、離したときに押していた時間の動作を 1 つだけ実行する（1 秒未満 = ステップ、1〜2 秒 = 設定モード、2〜5 秒 = RIT 0、5 秒以上 = 上限の切り替え）。設定モード・値の変更中の操作（押す = 選ぶ／確定、0.8 秒の長押し = 取り消し）は変更なし。実機に書き込み済み、操作の確認は使用者が行う |

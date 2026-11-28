@@ -42,7 +42,9 @@
  *     ピークホールド : 受信中、直前のピークの位置に赤い短い線（針の先の部分）を PEAK_HOLD_MS 残す
  *     ダイヤルロック : 設定モードの LOCK で ON/OFF。ON のときは t1 に "LOCK" が付き、ダイヤルで周波数が変わらない
  *     変調           : t1 に "SSB" / "AM" をいつも出す（設定モードの SSB/AM、またはシリアルの sb usb|lsb|am。sb lsb のときは "LSB"）
- *   設定モード（ダイヤルを 2〜4 秒押して離す）: RIT → STEP → SSB/AM → AM DEPTH → AGC → LOCK → EXIT
+ *   設定モード（ダイヤルを 2〜4 秒押して離す）: RIT → STEP → SSB/AM → AM DEPTH → AGC → LOCK → BAND PLAN → EXIT
+ *     BAND PLAN: バンドプランの区分を見るだけ（押すと今の周波数の区分 "> 50.070-51.000 NARROW" を出し、ダイヤルで
+ *                CW → NARROW → ALL → EXP を順に見る。押すか長押しで通常に戻る。設定は何も変えない）
  *     SSB/AM   : SSB（USB）/ AM（50MHz なので LSB はパネルでは選ばない。シリアルの sb lsb は残す）。
  *                設定モード（MENU）と紛らわしいので、項目名は MODE ではなく SSB/AM
  *     AM DEPTH : AM の変調度 10〜100 %（5 % 刻み）。変更中から送信に反映するので、送信しながら合わせられる
@@ -186,6 +188,7 @@ Preferences prefs;
 #define ADS1015_ADDR   0x48
 #define AGC_PWM_FREQ   19500
 #define AGC_PWM_BITS   12
+#define BTN_DEBOUNCE_MS 20    // ボタンのチャタリング除去（この時間続けて同じ値なら確定）
 #define LONG_PRESS_MS  800     // 設定モード・値の変更中の長押し（取り消し）
 #define SETUP_PRESS_MS 2000    // 通常時: これ未満で離すとステップ切り替え
 #define HOLD_STEP_MS   2000    // 通常時: それより押し続けると、この時間ごとに MENU → RIT CLEAR → MAX → MENU … と表示が変わる
@@ -248,8 +251,22 @@ long bfoHz[2] = {BFO_USB_DEFAULT, BFO_LSB_DEFAULT};   // [0] = USB、[1] = LSB
 
 // ---- 設定モード ----
 enum UiMode { UI_NORMAL, UI_MENU, UI_EDIT };
-enum MenuId { MENU_RIT, MENU_STEP, MENU_MODE, MENU_AMD, MENU_AGC, MENU_LOCK, MENU_EXIT, MENU_COUNT };
-const char* menuItems[MENU_COUNT] = {"RIT", "STEP", "SSB/AM", "AM DEPTH", "AGC", "LOCK", "EXIT"};
+enum MenuId { MENU_RIT, MENU_STEP, MENU_MODE, MENU_AMD, MENU_AGC, MENU_LOCK, MENU_BAND, MENU_EXIT, MENU_COUNT };
+const char* menuItems[MENU_COUNT] = {"RIT", "STEP", "SSB/AM", "AM DEPTH", "AGC", "LOCK", "BAND PLAN", "EXIT"};
+
+// BAND PLAN で見る区分（JARL のバンドプラン、令和 7 年 7 月 17 日施行。見るだけで設定は変えない）
+struct BandSeg { long lo, hi; const char* name; };
+const BandSeg bandSegs[] = {
+  {50000000L, 50070000L, "CW"},       // CW
+  {50070000L, 51000000L, "NARROW"},   // 狭帯域（占有 3kHz 以下、A3E を除く）の全電波型式
+  {51000000L, 52900000L, "ALL"},      // 全電波型式（AM はここ）
+  {52900000L, 54000000L, "EXP"},      // 全電波型式（実験・研究用）
+};
+const int bandSegCount = sizeof(bandSegs) / sizeof(bandSegs[0]);
+int bandSegOf(long f) {               // 周波数の区分（範囲外は端の区分）
+  for (int i = 0; i < bandSegCount; i++) if (f < bandSegs[i].hi) return i;
+  return bandSegCount - 1;
+}
 #define AMD_STEP 5                     // AM DEPTH の 1 クリック [%]
 long          amdBefore = 0;           // AM DEPTH の変更前の値（取り消しで戻す）
 UiMode        uiMode    = UI_NORMAL;
@@ -263,8 +280,10 @@ volatile uint8_t encPrev = 3;          // エンコーダの前の状態（A<<1 
 int          lastCount = 0;
 
 // ---- ボタン ----
-bool          lastBtnState = HIGH;
-unsigned long lastBtnTime  = 0;
+bool          lastBtnState = HIGH;     // 前回の（チャタリングを除いた）ボタンの状態
+bool          btnRaw       = HIGH;     // ピンの生の値
+unsigned long btnRawMs     = 0;        // 生の値が最後に変わった時刻
+bool          btnStable    = HIGH;     // BTN_DEBOUNCE_MS 続けて同じだった値
 unsigned long btnDownTime  = 0;
 bool          longHandled  = false;
 bool          holdFromNormal = false; // 通常の状態から押し始めた（離したときに押していた時間で動作を決める）
@@ -418,6 +437,7 @@ void menuEnter(int id) {
     case MENU_AMD:  editValue = amdBefore = lrintf(dspAmDepth()); break;
     case MENU_AGC:  editValue = agcMode;   break;
     case MENU_LOCK: editValue = dialLock;  break;
+    case MENU_BAND: editValue = bandSegOf(currentFreq); break;   // 今の周波数の区分から見る
   }
 }
 
@@ -448,6 +468,9 @@ void menuTurn(int id, int diff) {
     case MENU_LOCK:
       if (diff % 2) editValue = !editValue;
       break;
+    case MENU_BAND:                         // 右に回す = 上の区分へ（54MHz の次は 50MHz に戻る）
+      editValue = ((editValue + diff) % bandSegCount + bandSegCount) % bandSegCount;
+      break;
   }
 }
 
@@ -459,6 +482,7 @@ void menuText(int id, long v, char* buf, size_t len) {
     case MENU_AMD:  snprintf(buf, len, "AM DEPTH: %ld%%", v);         break;
     case MENU_AGC:  snprintf(buf, len, "%s", agcLabels[v]);          break;
     case MENU_LOCK: snprintf(buf, len, "LOCK: %s", v ? "ON" : "OFF"); break;
+    case MENU_BAND: snprintf(buf, len, "%.3f-%.3f %s", bandSegs[v].lo / 1e6, bandSegs[v].hi / 1e6, bandSegs[v].name); break;
     default:        snprintf(buf, len, "EXIT");                       break;
   }
 }
@@ -484,6 +508,10 @@ void uiLine(char* buf, size_t len) {
   } else if (uiMode == UI_EDIT && menuIndex == MENU_STEP) {
     snprintf(buf, len, "MENU > STEP");     // ステップは周波数の桁の下線で示す
 #endif
+  } else if (uiMode == UI_EDIT && menuIndex == MENU_BAND) {
+    char v[24];
+    menuText(menuIndex, editValue, v, sizeof(v));
+    snprintf(buf, len, "> %s", v);         // 見るだけなので [OK] は付けない（"> 50.070-51.000 NARROW" で 22 文字）
   } else if (uiMode == UI_EDIT) {
     char v[24];
     menuText(menuIndex, editValue, v, sizeof(v));
@@ -1192,8 +1220,14 @@ void loop() {
   //           SETUP_PRESS_MS 未満 = ステップ切り替え、それ以上は HOLD_STEP_MS ごとに
   //           設定モードへ → RIT を 0 に → 周波数の上限を 52.9MHz ⇔ 54MHz → 設定モードへ … を繰り返す（離したときの表示の機能を実行）
   //         設定モード・値の変更中は 押す = 機能を選ぶ／確定、長押し = 取り消し（押している間に実行）
-  bool btn = digitalRead(ENC_SW);
-  if (btn == LOW && lastBtnState == HIGH && now - lastBtnTime > 50) {
+  // チャタリング対策: 入力が BTN_DEBOUNCE_MS 続けて同じになってから押した／離したとみなす
+  //   （離すときのバタつきを新しい押下として受け付けず、押し始めの時刻が古いまま残ると、
+  //     設定モードに入った直後に「0.8 秒以上の長押し = 取り消し」と判定されて通常に戻っていた）
+  bool raw = digitalRead(ENC_SW);
+  if (raw != btnRaw) { btnRaw = raw; btnRawMs = now; }
+  if (now - btnRawMs >= BTN_DEBOUNCE_MS) btnStable = btnRaw;
+  bool btn = btnStable;
+  if (btn == LOW && lastBtnState == HIGH) {
     btnDownTime = now;
     longHandled = false;
     holdFromNormal = (uiMode == UI_NORMAL);
@@ -1265,7 +1299,6 @@ void loop() {
       }
       lastUiMs = now;
     }
-    lastBtnTime = now;
   }
   lastBtnState = btn;
 
