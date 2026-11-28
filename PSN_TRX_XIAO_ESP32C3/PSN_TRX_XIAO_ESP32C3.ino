@@ -105,7 +105,7 @@
 #define NEXTION_FIXED_LINE1  "6m PSN TRX"
 #define NEXTION_FIXED_LINE2  ""
 // 電源投入直後の Welcome 表示（t0 = 1 行目、t1 = 2 行目）。この間は Si5351 を動かさない（電波を出さない）
-#define WELCOME_LINE1  "Welcome JA6FUF"   // t0 は 14 文字まで
+#define WELCOME_LINE1  "Hello 6m World"   // t0 は 14 文字まで
 #define WELCOME_LINE2  "50MHz PSN SSB TRX V2.1"
 #define WELCOME_MS     5000
 // ============================================================
