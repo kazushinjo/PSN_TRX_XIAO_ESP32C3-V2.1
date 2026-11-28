@@ -68,7 +68,7 @@ SCENES = {
  'edit_agc':    screen(t1='> AGC SLOW [OK]', meter=(-12, None)),
  'edit_rit':    screen(t1='MENU > RIT', t5='RIT +0.25k', meter=(-12, None)),
  'edit_step':   screen(t1='MENU > STEP', meter=(-12, None), col=7),
- 'no_tx':       screen(t0='50.000.000 MHz', t1='AM', t3='', t4='NO TX', t4c=RED, t6='BAND OUT', t6c=RED, meter=(-60, None)),   # V2.1: アマチュアバンドの外で PTT
+ 'no_tx':       screen(t0='50.000.000 MHz', t0c=RED, t1='AM', t3='', t4='NO TX', t4c=RED, t6='BAND OUT', t6c=RED, meter=(-60, None)),   # V2.1: アマチュアバンドの外で PTT
  'band_plan':   screen(t1='> 50.070-51.000 NARROW', meter=(-12, None)),
 }
 
