@@ -9,7 +9,7 @@ Run all commands を押し、表示部分を取り込んで docs/images/lcd/<場
 使い方（Windows、pywinauto・pywin32・Pillow の入った Python で）:
   1. Nextion Editor 1.68.2 で PSN_TRX_XIAO_ESP32C3/nextion/PSN_TRX_K035.HMI を開き、Debug でシミュレータを開く
   2. python docs/tools/make_lcd_screens.py [場面名 ...]（省略すると全部）
-  am・out_of_band は docs/images/lcd_am.png・lcd_am_out_of_band.png に保存する（操作説明書などから参照）。
+  am・out_of_band・no_tx は docs/images/lcd_am.png・lcd_am_out_of_band.png・lcd_no_tx.png に保存する（操作説明書などから参照）。
   シミュレータの位置は、Windows の表示倍率 125%（480x320 が 599x399 で表示）・ウィンドウの既定の配置で合わせてある。
 """
 import math, os, time, sys
@@ -51,7 +51,7 @@ def screen(t0='50.150.000 MHz', t0c=WHITE, t1='SSB', t3='S7', t4='AGC FAST', t4c
     return c
 
 SCENES = {
- 'welcome':     ['page 0', 't0.txt="Hello 6m World"', 't1.txt="50MHz PSN SSB TRX V2"', 't2.txt="6m PSN TRX"',
+ 'welcome':     ['page 0', 't0.txt="Hello 6m World"', 't1.txt="50MHz PSN SSB TRX V2.1"', 't2.txt="6m PSN TRX"',
                  't3.txt=""', 't4.txt=""', 't5.txt=""', 't6.txt=""', 't7.txt=""'] + needle(0),
  'rx':          screen(),
  'rx_rit_lock': screen(t1='SSB  LOCK', t5='RIT +0.25k', t3='S9+20', t6='AGC -21dB', meter=(20, None)),
@@ -68,6 +68,7 @@ SCENES = {
  'edit_agc':    screen(t1='> AGC SLOW [OK]', meter=(-12, None)),
  'edit_rit':    screen(t1='MENU > RIT', t5='RIT +0.25k', meter=(-12, None)),
  'edit_step':   screen(t1='MENU > STEP', meter=(-12, None), col=7),
+ 'no_tx':       screen(t0='50.000.000 MHz', t1='AM', t3='', t4='NO TX', t4c=RED, t6='BAND OUT', t6c=RED, meter=(-60, None)),   # V2.1: アマチュアバンドの外で PTT
  'band_plan':   screen(t1='> 50.070-51.000 NARROW', meter=(-12, None)),
 }
 
@@ -89,7 +90,8 @@ for name in names:
     mouse.click(coords=RUNALL); time.sleep(2.5)
     mouse.move(coords=(L + 1300, T + 300))
     path = os.path.join(OUT, name + '.png')
-    if name in ('am', 'out_of_band'):
-        path = os.path.join(os.path.dirname(OUT), 'lcd_am.png' if name == 'am' else 'lcd_am_out_of_band.png')
+    named = {'am': 'lcd_am.png', 'out_of_band': 'lcd_am_out_of_band.png', 'no_tx': 'lcd_no_tx.png'}
+    if name in named:
+        path = os.path.join(os.path.dirname(OUT), named[name])
     ImageGrab.grab(bbox=DISP).save(path)
     print('saved', name)
