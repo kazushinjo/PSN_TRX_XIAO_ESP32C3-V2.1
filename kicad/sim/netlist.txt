@@ -110,6 +110,7 @@ C109 0.1u 1=/+12V 2=GND
 C110 100u 1=/+12V 2=GND
 C111 330p 1=Net-(Q19-D) 2=GND
 C112 100p 1=Net-(C112-Pad1) 2=/Q18_B
+C113 0.1u 1=/VSUP_A3 2=GND
 D1 1N4001 1/K_1=Net-(D1-K) 2/A_2=GND
 D2 1N4148 1/K_1=Net-(D2-K) 2/A_2=GND
 D3 1N4148 1/K_1=GND 2/A_2=Net-(D2-K)
@@ -123,7 +124,7 @@ D10 1N5819 1/K_1=Net-(D10-K) 2/A_2=+5V
 J1 RF_IN 1/Pin_1_1=Net-(J1-Pin_1) 2/Pin_2_2=GND
 J2 PWR_IN 1/Pin_1_1=/+12V 2/Pin_2_2=GND
 J3 Volume 1/Pin_1_1=Net-(J3-Pin_1) 2/Pin_2_2=Net-(J3-Pin_2) 3/Pin_3_3=GND
-J4 AE-ADS1015 1/VDD_1=Net-(J4-VDD) 10/A3_10=unconnected-(J4-A3-Pad10) 2/GND_2=GND 3/SCL_3=Net-(J4-SCL) 4/SDA_4=Net-(J4-SDA) 5/ADDR_5=GND 6/ALRT_6=unconnected-(J4-ALRT-Pad6) 7/A0_7=Net-(J4-A0) 8/A1_8=unconnected-(J4-A1-Pad8) 9/A2_9=unconnected-(J4-A2-Pad9)
+J4 AE-ADS1015 1/VDD_1=Net-(J4-VDD) 10/A3_10=/VSUP_A3 2/GND_2=GND 3/SCL_3=Net-(J4-SCL) 4/SDA_4=Net-(J4-SDA) 5/ADDR_5=GND 6/ALRT_6=unconnected-(J4-ALRT-Pad6) 7/A0_7=Net-(J4-A0) 8/A1_8=unconnected-(J4-A1-Pad8) 9/A2_9=unconnected-(J4-A2-Pad9)
 J5 Volume 1/Pin_1_1=Net-(J5-Pin_1) 2/Pin_2_2=Net-(J5-Pin_2) 3/Pin_3_3=GND
 J6 SP-OUT 1/Pin_1_1=Net-(J6-Pin_1) 2/Pin_2_2=GND
 J7 MIC-IN 1/Pin_1_1=+5V 2/Pin_2_2=Net-(J7-Pin_2) 3/Pin_3_3=/PTT 4/Pin_4_4=GND
@@ -257,6 +258,8 @@ R78 10k 1=Net-(Q22-B) 2=GND
 R79 10k 1=Net-(J4-VDD) 2=Net-(Q22-C)
 R80 10k 1=/+12V 2=Net-(J12-Pin_1)
 R81 4.7k 1=/CLK2 2=Net-(R81-Pad2)
+R82 47k 1=/+12V 2=/VSUP_A3
+R83 10k 1=/VSUP_A3 2=GND
 RFC1 10uH 1/1_1=/TX12V 2/2_2=Net-(Q19-D)
 TC1 30p 1=Net-(Q2-G) 2=GND
 TC2 30p 1=Net-(Q3-D) 2=GND
