@@ -216,7 +216,7 @@ Seeed Studio XIAO ESP32C3 ─ メインコントローラ
 
 ## 基板パターン
 
-基板は 134.0 × 129.6mm の 4 層（内層 1 = GND ベタ、内層 2 = 電源ベタ）。下の図は今の基板（`kicad/PSN_TRX.kicad_pcb`、2026-11-22 の送信 5W 化の後）から KiCad 10 の `kicad-cli pcb export svg` で出力した（`rsvg-convert -b '#1a1a1a' -w 1600` で PNG に）。
+基板は 134.0 × 129.6mm の 4 層（内層 1 = GND ベタ、内層 2 = 電源ベタ）。下の図は今の基板（`kicad/PSN_TRX.kicad_pcb`、2026-11-29 の電源電圧の測定（R82・R83・C113）を足した後）から KiCad 10 の `kicad-cli pcb export svg` で出力した（`rsvg-convert -b '#1a1a1a' -w 1600` で PNG に）。
 
 ### 表面（部品面、F.Cu とシルク）
 
