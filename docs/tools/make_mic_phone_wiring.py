@@ -65,6 +65,9 @@ for r in LEN:
     for k, v in enumerate(r):
         tb.append(f'<text x="{cols[k]}" y="{ty}" font-size="20" {"font-weight=\"bold\" " if k in (0, 3) else ""}fill="#111">{v}</text>')
     tb.append(f'<line x1="40" y1="{ty+14}" x2="{ew-40}" y2="{ty+14}" stroke="#ddd" stroke-width="1.5"/>')
+ty += 40
+tb.append(f'<text x="40" y="{ty+20}" font-size="21" font-weight="bold" fill="#dc2626">※ 表の長さは目安です。実際に基板に取り付けるときのことを考えて、実態に合わせた配線長にしてください。</text>')
+ty += 10
 for t in ['・MIC・PHN・TUNE・スピーカーはふた側、J6・J7・J10 は底の基板。ふたを外して横に置けるように、ふたと基板をつなぐ 3 本は約 10cm 足してある。',
           '・ふたの上の部品どうし（イヤホンジャックとスピーカー）は一緒に動くので、たるみは少しだけ。ふた裏で LCD（X 20〜145、Y 47〜109）の左側を回る。',
           '・道のりは XY を角を曲がる道で測り、基板上の XH（基板面から約 10mm）とふた裏の端子の高さの差を足した値。',
