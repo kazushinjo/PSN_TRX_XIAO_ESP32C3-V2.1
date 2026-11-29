@@ -9,7 +9,9 @@
     python3 docs/tools/make_mic_connector.py
 rsvg-convert が要る。出力は manual/images/mic-connector-kenwood8.svg と .png。
 """
-import os, subprocess
+import os, subprocess, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from xh_parts import xh
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 FONT = 'font-family="Hiragino Sans, Hiragino Kaku Gothic ProN, sans-serif"'
@@ -22,6 +24,28 @@ RED, BLU, ORG, BLK, GRY = '#dc2626', '#2563eb', '#d97706', '#111', '#9ca3af'
 # ケンウッドのピン → (色, J7 のピン, 説明)
 WIRE = {1: (BLU, 'J7-2', 'MIC'), 2: (ORG, 'J7-3', 'PTT'), 5: (RED, 'J7-1', '+5V'),
         7: (BLK, 'J7-4', 'GND・シールド'), 8: (BLK, 'J7-4', 'GND')}
+
+
+def pad(x, y, sq, r=15):
+    """基板のパッド。1 番は四角、ほかは丸。真ん中に穴。"""
+    s = (f'<rect x="{x-r}" y="{y-r}" width="{2*r}" height="{2*r}" fill="#d4a017"/>' if sq
+         else f'<circle cx="{x}" cy="{y}" r="{r}" fill="#d4a017"/>')
+    return s + f'<circle cx="{x}" cy="{y}" r="{r*0.45}" fill="#1f2937"/>'
+
+def mini(x, y, ref, order, horiz):
+    """基板を表（部品面）から見たときのピンの並び。order は左（または上）からのピン番号。"""
+    n = len(order); step = 46
+    w, h = (n * step + 20, 66) if horiz else (66, n * step + 20)
+    s = [f'<text x="{x}" y="{y-14}" font-size="18" font-weight="bold" fill="#111">基板を表から見た {ref} の並び</text>',
+         f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="6" fill="#166534"/>']
+    for k, pn in enumerate(order):
+        px, py = (x + 33 + k * step, y + 33) if horiz else (x + 33, y + 33 + k * step)
+        s.append(pad(px, py, pn == 1, 13))
+        tx, ty, anc = (px, y + h + 24, 'middle') if horiz else (x + w + 12, py + 7, 'start')
+        s.append(f'<text x="{tx}" y="{ty}" font-size="19" font-weight="bold" text-anchor="{anc}" fill="#111">{pn}</text>')
+    ny = y + h + (54 if horiz else 26)
+    s.append(f'<text x="{x}" y="{ny}" font-size="17" fill="#333">四角いパッド（□）が 1 番</text>')
+    return ''.join(s)
 
 CX, CY, R = 570, 330, 190     # コネクタの外形
 PR = 0.70 * R                 # ピン位置の半径の倍率
@@ -61,16 +85,9 @@ for n, (fx, fy) in FRONT.items():
     top.append(f'<text x="{lx}" y="{ly}" font-size="21" font-weight="bold" text-anchor="{anc}" fill="#111">{t1}</text>')
     top.append(f'<text x="{lx}" y="{ly+27}" font-size="20" font-weight="bold" text-anchor="{anc}" fill="{c if jp else "#6b7280"}">{t2}</text>')
 
-# J7（基板のピンヘッダ）
-JX, JY = 1200, 175
-j = [f'<text x="{JX+40}" y="{JY-30}" font-size="22" font-weight="bold" text-anchor="middle">J7（MIC-IN）</text>',
-     f'<rect x="{JX}" y="{JY-10}" width="80" height="{4*60}" rx="6" fill="#1f2937"/>']
-for i, (c, nm, kw) in enumerate([(RED, '+5V', '5'), (BLU, 'MIC', '1'), (ORG, 'PTT', '2'), (BLK, 'GND', '7・8')]):
-    y = JY + 20 + i * 60
-    j.append(f'<rect x="{JX+28}" y="{y-12}" width="24" height="24" fill="#d4a017"/>')
-    j.append(f'<text x="{JX-12}" y="{y+8}" font-size="22" font-weight="bold" text-anchor="end">{i+1}</text>')
-    j.append(f'<line x1="{JX+80}" y1="{y}" x2="{JX+120}" y2="{y}" stroke="{c}" stroke-width="5"/>')
-    j.append(f'<text x="{JX+130}" y="{y+8}" font-size="21" font-weight="bold" fill="{c if c != BLK else "#111"}">{nm} → {kw} 番</text>')
+# J7: ケーブル側の XH ハウジングと、基板を表から見た並び
+xs, _ = xh(1080, 170, 'J7', [(RED, '+5V → 5 番'), (BLU, 'MIC → 1 番'), (ORG, 'PTT → 2 番'), (BLK, 'GND → 7・8 番')])
+j = [xs, mini(1080, 450, 'J7', [4, 3, 2, 1], True)]
 
 notes = [
     '・図はケースに付ける 8 ピンのジャック（無線機と同じ側）を、はんだ付け側（裏）から見たもの。',
@@ -80,6 +97,7 @@ notes = [
     '・5 番（DC8V）は J7 の +5V につなぐ。ケンウッドの 8V で動くアンプ内蔵マイクは 5V で',
     '　動かないことがある。ダイナミックマイク（MC-43S など）は 5 番を使わないので、つながなくてよい。',
     '・3 番 DOWN・4 番 UP・6 番 検波出力は使わない。',
+    '・J7 は XH（基板に B4B-XH-A、ケーブルに XHP-4＋SXH-001T-P0.6）。ハウジングの ▲（1 番）を基板の □ の側に。',
     '・はんだ付けの前に、コネクタに刻まれた番号と図が合っているか確かめる。',
 ]
 ny = 730

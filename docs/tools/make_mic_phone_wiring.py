@@ -1,6 +1,6 @@
 """パネル部品の配線図を A4 の PDF にまとめる。
-  1 ページ目: マイクコネクタ（ケンウッド 8 ピン）とイヤホンジャック（MJ-495-A）
-  2 ページ目: ロータリーエンコーダ（EC11）
+  1 ページ目: マイクコネクタ（ケンウッド 8 ピン）とイヤホンジャック（MJ-352W-C）
+  2 ページ目: ロータリーエンコーダ（EC11）と、ケースに組み込むときの配線の長さ
 
 先に make_mic_connector.py・make_phone_jack.py・make_encoder.py を実行して、SVG を新しくしてから使う。
 
@@ -23,7 +23,7 @@ def load(name):
     body = s[s.index('>') + 1:s.rindex('</svg>')]   # 外側の <svg> を外す
     return w, h, body
 
-parts = [load('mic-connector-kenwood8.svg'), load('phone-jack-mj495a.svg')]
+parts = [load('mic-connector-kenwood8.svg'), load('phone-jack-mj352wc.svg')]
 W = max(p[0] for p in parts)
 y = 80
 g = []
@@ -46,12 +46,38 @@ subprocess.run(['rsvg-convert', out, '-o', os.path.join(IMG, 'mic-phone-wiring.p
 
 # 2 ページ目: エンコーダ（題名を付ける）
 ew, eh, ebody = load('encoder-ec11.svg')
-EH = eh + 80
+# 配線の長さの表（enclosure/psn_trx_case.scad の部品の位置と基板の J6・J7・J10 から見積もった値）
+LEN = [
+    ('J7 → マイクコネクタ（MIC）', 'J7 (47, 92) → MIC (97, 20)', '約 14cm', '約 25cm'),
+    ('J6 → イヤホンジャック（PHN）', 'J6 (135, 43) → PHN (121, 20)', '約 6cm', '約 20cm'),
+    ('イヤホンジャック → スピーカー（2 本）', 'PHN (121, 20) → スピーカー (46, 138)', '約 26cm', '約 30cm'),
+    ('J10 → エンコーダ（TUNE）', 'J10 (109, 43) → TUNE (172, 45)', '約 9cm', '約 20cm'),
+]
+ty = eh + 120
+cols = [40, 520, 1020, 1240]
+tb = [f'<text x="40" y="{ty}" font-size="28" font-weight="bold">ケースに組み込むときの配線の長さ（目安）</text>']
+ty += 50
+for k, h in enumerate(['配線', '部品の位置（ケースの左前角から X, Y mm）', '最短の道のり', '切る長さ（余裕込み）']):
+    tb.append(f'<text x="{cols[k]}" y="{ty}" font-size="19" font-weight="bold" fill="#444">{h}</text>')
+tb.append(f'<line x1="40" y1="{ty+12}" x2="{ew-40}" y2="{ty+12}" stroke="#999" stroke-width="2"/>')
+for r in LEN:
+    ty += 44
+    for k, v in enumerate(r):
+        tb.append(f'<text x="{cols[k]}" y="{ty}" font-size="20" {"font-weight=\"bold\" " if k in (0, 3) else ""}fill="#111">{v}</text>')
+    tb.append(f'<line x1="40" y1="{ty+14}" x2="{ew-40}" y2="{ty+14}" stroke="#ddd" stroke-width="1.5"/>')
+for t in ['・MIC・PHN・TUNE・スピーカーはふた側、J6・J7・J10 は底の基板。ふたを外して横に置けるように、ふたと基板をつなぐ 3 本は約 10cm 足してある。',
+          '・ふたの上の部品どうし（イヤホンジャックとスピーカー）は一緒に動くので、たるみは少しだけ。ふた裏で LCD（X 20〜145、Y 47〜109）の左側を回る。',
+          '・道のりは XY を角を曲がる道で測り、基板上の XH（基板面から約 10mm）とふた裏の端子の高さの差を足した値。',
+          '・長めに切り、XH のハウジング側で長さを合わせてから圧着する。組み立て後にふたを開けないなら、ふたと基板をつなぐ 3 本は 10cm 短くてよい。']:
+    ty += 36
+    tb.append(f'<text x="40" y="{ty+20}" font-size="18" fill="#222">{t}</text>')
+EH = ty + 60
 enc = f'''<svg xmlns="http://www.w3.org/2000/svg" width="{ew}" height="{EH}" viewBox="0 0 {ew} {EH}" {FONT}>
 <rect width="{ew}" height="{EH}" fill="#fff"/>
 <text x="40" y="52" font-size="34" font-weight="bold">PSN_TRX V2　ロータリーエンコーダの配線</text>
 <text x="{ew-40}" y="52" font-size="20" fill="#555" text-anchor="end">J10（Encoder）</text>
 <svg x="0" y="80" width="{ew}" height="{eh}" viewBox="0 0 {ew} {eh}">{ebody}</svg>
+{''.join(tb)}
 </svg>'''
 enc_p = os.path.join(IMG, 'encoder-ec11-page.svg')
 open(enc_p, 'w').write(enc)

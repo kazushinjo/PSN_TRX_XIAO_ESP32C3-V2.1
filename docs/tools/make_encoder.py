@@ -9,11 +9,35 @@ EC11 を裏（はんだ付け側、軸と反対側）から見た図。3 本の�
     python3 docs/tools/make_encoder.py
 rsvg-convert が要る。出力は manual/images/encoder-ec11.svg と .png。
 """
-import os, subprocess
+import os, subprocess, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from xh_parts import xh
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 FONT = 'font-family="Hiragino Sans, Hiragino Kaku Gothic ProN, sans-serif"'
 CA, CB, CS, CG = '#2563eb', '#16a34a', '#d97706', '#111'
+
+
+def pad(x, y, sq, r=15):
+    """基板のパッド。1 番は四角、ほかは丸。真ん中に穴。"""
+    s = (f'<rect x="{x-r}" y="{y-r}" width="{2*r}" height="{2*r}" fill="#d4a017"/>' if sq
+         else f'<circle cx="{x}" cy="{y}" r="{r}" fill="#d4a017"/>')
+    return s + f'<circle cx="{x}" cy="{y}" r="{r*0.45}" fill="#1f2937"/>'
+
+def mini(x, y, ref, order, horiz):
+    """基板を表（部品面）から見たときのピンの並び。order は左（または上）からのピン番号。"""
+    n = len(order); step = 46
+    w, h = (n * step + 20, 66) if horiz else (66, n * step + 20)
+    s = [f'<text x="{x}" y="{y-14}" font-size="18" font-weight="bold" fill="#111">基板を表から見た {ref} の並び</text>',
+         f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="6" fill="#166534"/>']
+    for k, pn in enumerate(order):
+        px, py = (x + 33 + k * step, y + 33) if horiz else (x + 33, y + 33 + k * step)
+        s.append(pad(px, py, pn == 1, 13))
+        tx, ty, anc = (px, y + h + 24, 'middle') if horiz else (x + w + 12, py + 7, 'start')
+        s.append(f'<text x="{tx}" y="{ty}" font-size="19" font-weight="bold" text-anchor="{anc}" fill="#111">{pn}</text>')
+    ny = y + h + (54 if horiz else 26)
+    s.append(f'<text x="{x}" y="{ny}" font-size="17" fill="#333">四角いパッド（□）が 1 番</text>')
+    return ''.join(s)
 
 CX, CY = 560, 400            # 本体の中心
 o, top = [], []
@@ -47,23 +71,15 @@ for x, y, n, c, dst, (lx, ly, anc) in P:
     text(lx, ly, nm, 21, '#111', anc)
     text(lx, ly + 27, '→ ' + dst, 20, c if c != CG else '#111', anc)
 
-# J10
-JX, JY = 1200, 220
-j = [f'<text x="{JX+40}" y="{JY-36}" font-size="22" font-weight="bold" text-anchor="middle">J10（Encoder）</text>',
-     f'<rect x="{JX}" y="{JY-10}" width="80" height="240" rx="6" fill="#1f2937"/>']
-for i, (c, nm, kw) in enumerate([(CA, 'ENC_A（D3）', 'A'), (CB, 'ENC_B（D1）', 'B'),
-                                 (CS, 'ENC_SW（D9）', 'スイッチ'), (CG, 'GND', 'C・スイッチ')]):
-    y = JY + 20 + i * 60
-    j.append(f'<rect x="{JX+28}" y="{y-12}" width="24" height="24" fill="#d4a017"/>')
-    j.append(f'<text x="{JX-12}" y="{y+8}" font-size="22" font-weight="bold" text-anchor="end">{i+1}</text>')
-    j.append(f'<line x1="{JX+80}" y1="{y}" x2="{JX+120}" y2="{y}" stroke="{c}" stroke-width="5"/>')
-    j.append(f'<text x="{JX+130}" y="{y-2}" font-size="20" font-weight="bold" fill="{c}">{nm}</text>')
-    j.append(f'<text x="{JX+130}" y="{y+22}" font-size="18" fill="#444">→ {kw}</text>')
+# J10: ケーブル側の XH ハウジングと、基板を表から見た並び
+xs, _ = xh(1110, 170, 'J10', [(CA, 'A（D3）'), (CB, 'B（D1）'), (CS, 'SW（D9）'), (CG, 'GND（C・SW）')])
+j = [xs, mini(1110, 450, 'J10', [1, 2, 3, 4], False)]
 
 notes = [
     '・図は EC11 を裏（はんだ付け側）から見たもの。正面（軸の側）から見ると 3 本の列は左から A・C・B。',
     '・C（3 本の真ん中）とスイッチの片方は、どちらも J10 の 4 番（GND）へ。スイッチの 2 本はどちらを GND にしてもよい。',
     '・XIAO の内部プルアップを使うので、抵抗やコンデンサは付けなくてよい。',
+    '・J10 は XH（基板に B4B-XH-A、ケーブルに XHP-4＋SXH-001T-P0.6）。ハウジングの ▲（1 番）を基板の □ の側に。',
     '・ダイヤルを右に回して周波数が下がるときは、A と B の線（J10 の 1 番と 2 番）を入れ替える。',
     '・メーカーによって A・B の表記が違うことがある。はんだ付けの前にデータシートか本体の刻印で確かめる。',
 ]
