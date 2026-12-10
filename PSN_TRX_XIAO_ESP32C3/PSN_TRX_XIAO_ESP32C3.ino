@@ -1187,7 +1187,10 @@ void loop() {
   bool tx = (digitalRead(TX_SENSE) == LOW);
   if (tx != txNow) {
     txNow = tx;
-    if (tx) txStartMs = now;
+    if (tx) {
+      txStartMs = now;
+      dspAlcLevelDb();                      // 前回の送信の最後に残ったピークを読み捨てる（押した瞬間に針が振れないように）
+    }
     applyFreq();
     Serial.printf("%s %lu ms\n", tx ? (txInhibited() ? "tx: アマチュアバンドの外なので送信しない" : "tx: 送信") : "tx: 受信", now);
     lastMeterMs = 0;                        // LCD の表示（TX・ALC メーター）をすぐ切り替える
