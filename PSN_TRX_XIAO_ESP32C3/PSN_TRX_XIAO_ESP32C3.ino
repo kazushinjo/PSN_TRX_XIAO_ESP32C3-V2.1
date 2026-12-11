@@ -31,7 +31,7 @@
  *   t4 : AGC 状態    ("AGC FAST" / "AGC SLOW" / "AGC OFF" / 送信中は赤い "TX"。文字色 pco はスケッチが変える)
  *   t6 : AGC の量    ("AGC -12dB"。AGC OFF・送信中は空欄)
  *   送信中はメーターが ALC メーターになる: 針 = マイク入力のピーク（ALC の効き始め = S9 の位置、
- *        赤い +dB の目盛り = ALC が絞った量）、t3 = "ALC 6dB"（絞った量）/ "ALC OFF"
+ *        赤い +dB の目盛り = ALC が絞った量）、t3 = "ALC 6dB"（絞った量）/ "MIC -12dB"（効き始めより下のマイクのレベル）/ "ALC OFF"
  *   t5 : RIT         ("RIT +0.25k"、RIT 0 のときは空欄)
  *                     設定モードで RIT を選んでいる間は 0 でも "RIT +0.00k"
  *   追加表示（2026-11-25、画面データ（.tft）は変えずにスケッチだけで表示）:
@@ -345,6 +345,7 @@ char          shownText[12] = "";
 const char*   shownAgc    = nullptr;
 unsigned long lastMeterMs = 0;
 float         alcLevelDb  = -60.0f;  // 送信中のマイク入力ピーク（ALC の効き始め = 0dB）
+float         alcShownDb  = -60.0f;  // 針と t3 に出している値（alcLevelDb が一定以上変わったときだけ追う）
 float         peakDb      = -60.0f;  // Sメーターのピーク（ピークホールド）
 unsigned long peakMs      = 0;       // ピークを更新した時刻
 int           peakPos     = -1;      // ピークの印の位置 0〜1000（-1 = 出さない）
@@ -1360,25 +1361,31 @@ void loop() {
     if (txInhibited()) {
       // アマチュアバンドの外で送信を止めているとき: 針は 0、t4 に赤い "NO TX"、t6 に赤い "BAND OUT"
       alcLevelDb = -60.0f;
+      alcShownDb = -60.0f;
       peakPos = -1;
       peakDb = -60.0f;
       updateMeter(0, "", "NO TX", "BAND OUT");
     } else if (txNow) {
-      // ALC メーター: すぐ上がり、ゆっくり下がる
+      // ALC メーター: 速めに上がり、ゆっくり下がる。0.1 秒ごとのピークのばらつき（ノイズ）で針が震えないよう、
+      // 上がるときも半分ずつ追い、表示は 2dB 以上（ALC が効いている間は 1dB 以上）変わったときだけ動かす
       float a = dspAlcLevelDb();
-      if (a > alcLevelDb) alcLevelDb = a;
-      else                alcLevelDb += (a - alcLevelDb) * 0.3f;
+      if (a > alcLevelDb) alcLevelDb += (a - alcLevelDb) * 0.5f;
+      else                alcLevelDb += (a - alcLevelDb) * 0.15f;
+      float band = (alcLevelDb > 0 || alcShownDb > 0) ? 1.0f : 2.0f;
+      if (fabsf(alcLevelDb - alcShownDb) >= band) alcShownDb = alcLevelDb;
       char text[12];
-      if (dspAlcOn()) snprintf(text, sizeof(text), "ALC %ddB", alcLevelDb > 0 ? (int)(alcLevelDb + 0.5f) : 0);
+      if (dspAlcOn() && alcShownDb > 0) snprintf(text, sizeof(text), "ALC %ddB", (int)(alcShownDb + 0.5f));
+      else if (dspAlcOn()) snprintf(text, sizeof(text), "MIC %ddB", (int)lrintf(alcShownDb < -60 ? -60 : alcShownDb));   // 効き始めより下はマイクのレベル（声が届いているかの確認用）
       else            snprintf(text, sizeof(text), "ALC OFF");
       unsigned long sec = (now - txStartMs) / 1000;
       char txTime[16];
       snprintf(txTime, sizeof(txTime), "TX %lu:%02lu", sec / 60, sec % 60);
       peakPos = -1;                          // 送信中はピークの印を出さない
       peakDb = -60.0f;
-      updateMeter(meterPos(alcLevelDb), text, "TX", txTime);
+      updateMeter(meterPos(alcShownDb), text, "TX", txTime);
     } else {
       alcLevelDb = -60.0f;
+      alcShownDb = -60.0f;
       char text[12], amt[16] = "";
       float db = smeterHold ? smeterHoldDb : smeterDb;
       smeterText(db, text, sizeof(text));
